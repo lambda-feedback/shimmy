@@ -255,7 +255,37 @@ func TestServeChatHealth_Unavailable(t *testing.T) {
 	newMuEdHandler(nil, mockRuntime, "").ServeChatHealth(w, req)
 
 	assert.Equal(t, http.StatusServiceUnavailable, w.Result().StatusCode)
+
+	var body map[string]any
+	require.NoError(t, json.NewDecoder(w.Result().Body).Decode(&body))
+	assert.Equal(t, "Service unhealthy", body["title"], "503 must carry the ErrorResponse title the spec requires")
+	assert.Equal(t, "Chat service is unavailable.", body["message"])
+	assert.Equal(t, "SERVICE_UNHEALTHY", body["code"])
+	assert.Equal(t, "UNAVAILABLE", body["status"], "health fields are kept alongside the error fields")
+	assert.Contains(t, body, "capabilities")
 	mockRuntime.AssertExpectations(t)
+}
+
+func TestServeChatHealth_UnavailableUsesStatusMessage(t *testing.T) {
+	mockRuntime := new(MockRuntime)
+	mockRuntime.On("ChatHealth", mock.Anything).Return(runtime.ChatResponse{
+		Data: map[string]any{
+			"result": map[string]any{
+				"status":        "UNAVAILABLE",
+				"statusMessage": "LLM provider connection failed",
+			},
+		},
+	}, nil)
+
+	req := httptest.NewRequest(http.MethodGet, "/chat/health", nil)
+	w := httptest.NewRecorder()
+
+	newMuEdHandler(nil, mockRuntime, "").ServeChatHealth(w, req)
+
+	var body map[string]any
+	require.NoError(t, json.NewDecoder(w.Result().Body).Decode(&body))
+	assert.Equal(t, "LLM provider connection failed", body["message"])
+	assert.Equal(t, "LLM provider connection failed", body["statusMessage"])
 }
 
 func TestServeChatHealth_RuntimeError(t *testing.T) {

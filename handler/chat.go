@@ -106,6 +106,7 @@ func (h *MuEdHandler) ServeChatHealth(w http.ResponseWriter, r *http.Request) {
 	statusCode := http.StatusOK
 	if status, ok := healthResp["status"].(string); ok && status == string(runtime.MuEdChatHealthStatusUnavailable) {
 		statusCode = http.StatusServiceUnavailable
+		addMuEdUnhealthyError(healthResp, "Chat service is unavailable.")
 	}
 
 	w.Header().Set("Content-Type", "application/json")
