@@ -362,3 +362,20 @@ docker run --rm --privileged \
 ```
 
 The worker should exit with a non-zero code because `/etc` is not mounted inside the sandbox.
+
+## HTTP contract tests
+
+`internal/contracttest` freezes shimmy's HTTP behaviour for the legacy API (`cases_legacy.go`) and µEd 0.1.0 (`cases_mued_v010.go`). Each case is an entry in a Go table: the request, the worker calls shimmy should make (with the data it should send and what the worker returns), and the expected status, headers and body. Bodies are written as JSON strings and compared as parsed JSON, so key order and whitespace don't matter.
+
+The same cases run through every real deployment stack, with a scripted fake worker in place of the evaluation function:
+
+- the standalone server (`internal/server`, the `serve` command), including its OpenAPI validation
+- the AWS Lambda proxy for API Gateway v1 and v2 (`app/lambda`)
+
+```shell
+go test -run Contract ./internal/server/ ./app/lambda/
+```
+
+µEd cases with `VersionVariants` run twice, with no `X-Api-Version` header and with `0.1.0`. Cases with `SpecValid` also check the response against the µEd 0.1.0 OpenAPI spec. Where the deployments behave differently today, the case says so with `ExpectByStack` and `WorkerByStack`.
+
+A change that alters a contract response changes the API for callers. Update the case only on purpose, and say why in the pull request.
