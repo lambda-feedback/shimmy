@@ -88,6 +88,21 @@ func (h *MuEdHandler) writeMuEdError(w http.ResponseWriter, version string, stat
 	w.Write(body) //nolint:errcheck
 }
 
+// addMuEdUnhealthyError adds the ErrorResponse fields the µEd spec requires
+// on a 503 health response (title, message, code) to a health body, keeping
+// its health fields (status, capabilities, ...) alongside them, as the spec's
+// "service unhealthy" example does. Without them the 503 fails response
+// validation and the OpenAPI middleware replaces it with a 500.
+func addMuEdUnhealthyError(health map[string]any, defaultMessage string) {
+	message := defaultMessage
+	if m, ok := health["statusMessage"].(string); ok && m != "" {
+		message = m
+	}
+	health["title"] = "Service unhealthy"
+	health["message"] = message
+	health["code"] = "SERVICE_UNHEALTHY"
+}
+
 // writeRuntimeError converts a failed runtime response into a muEd error response.
 func (h *MuEdHandler) writeRuntimeError(w http.ResponseWriter, version string, resp runtime.Response) {
 	var body struct {
@@ -260,6 +275,7 @@ func (h *MuEdHandler) ServeHealth(w http.ResponseWriter, r *http.Request) {
 	statusCode := http.StatusOK
 	if s, ok := result["status"].(string); ok && s == "UNAVAILABLE" {
 		statusCode = http.StatusServiceUnavailable
+		addMuEdUnhealthyError(result, "Evaluate service is unavailable.")
 	}
 
 	w.Header().Set("Content-Type", "application/json")
